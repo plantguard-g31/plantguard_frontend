@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1057960005217",
+    "project_id": "plantguard-g31",
+    "storage_bucket": "plantguard-g31.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1057960005217:android:79c1d5a5645fa2214ba420",
+        "android_client_info": {
+          "package_name": "com.example.flutter_application_1"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD4FXBp67OP55Tj0c1JldmyQ9ti0b5Lyw0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

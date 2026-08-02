@@ -1,0 +1,14 @@
+﻿{
+    "MeasurementMethod":  "Manual end-to-end stopwatch synchronized with countdown",
+    "MeasurementStart":  "Diagnose button activation",
+    "MeasurementEnd":  "Complete result screen visible",
+    "TotalRuns":  10,
+    "SuccessfulRuns":  8,
+    "FailedRuns":  2,
+    "MeanSeconds":  2.232,
+    "MedianSeconds":  2.006,
+    "MinimumSeconds":  0.407,
+    "MaximumSeconds":  5.863,
+    "RunsAtOrBelowFiveSeconds":  7,
+    "RunsWithinThreeToFiveSeconds":  1
+}

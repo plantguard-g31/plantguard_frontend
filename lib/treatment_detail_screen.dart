@@ -2,14 +2,12 @@ import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
 import 'treatment_library_item_model.dart';
+import 'widgets/shared_widgets.dart';
 
 class TreatmentDetailScreen extends StatelessWidget {
   final TreatmentLibraryItemModel treatment;
 
-  const TreatmentDetailScreen({
-    super.key,
-    required this.treatment,
-  });
+  const TreatmentDetailScreen({super.key, required this.treatment});
 
   Color severityColor(String severity) {
     final value = severity.toLowerCase();
@@ -29,22 +27,22 @@ class TreatmentDetailScreen extends StatelessWidget {
     return AppColors.labelColor;
   }
 
-  IconData cropIcon(String cropType) {
+  String cropEmoji(String cropType) {
     final crop = cropType.toLowerCase();
 
     if (crop.contains('tomato')) {
-      return Icons.local_florist;
+      return '🍅';
     }
 
     if (crop.contains('potato')) {
-      return Icons.grass;
+      return '🥔';
     }
 
     if (crop.contains('bell') || crop.contains('pepper')) {
-      return Icons.eco;
+      return '🫑';
     }
 
-    return Icons.spa;
+    return '🌱';
   }
 
   String cleanText(String value) {
@@ -61,26 +59,19 @@ class TreatmentDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = severityColor(treatment.severity);
 
-    return Scaffold(
-      backgroundColor: AppColors.bgDark,
+    return AppScreen(
       appBar: AppBar(
-        backgroundColor: AppColors.bgDark,
+        backgroundColor: AppColors.bgDark.withValues(alpha: 0.75),
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new,
-            color: Colors.white,
-          ),
+          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
           onPressed: () {
             Navigator.pop(context);
           },
         ),
         title: const Text(
           'Treatment Detail',
-          style: TextStyle(
-            color: AppColors.green,
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(color: AppColors.green, fontWeight: FontWeight.bold),
         ),
       ),
       body: SingleChildScrollView(
@@ -160,10 +151,9 @@ class TreatmentDetailScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            cropIcon(treatment.cropType),
-            color: AppColors.green,
-            size: 48,
+          Text(
+            cropEmoji(treatment.cropType),
+            style: const TextStyle(fontSize: 48, height: 1),
           ),
 
           const SizedBox(height: 14),
@@ -191,10 +181,7 @@ class TreatmentDetailScreen extends StatelessWidget {
 
           const SizedBox(height: 14),
 
-          _buildSeverityBadge(
-            treatment.displaySeverity,
-            severityChipColor,
-          ),
+          _buildSeverityBadge(treatment.displaySeverity, severityChipColor),
         ],
       ),
     );
@@ -202,10 +189,7 @@ class TreatmentDetailScreen extends StatelessWidget {
 
   Widget _buildSeverityBadge(String text, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 7,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
         color: AppColors.inputBg,
         borderRadius: BorderRadius.circular(20),
@@ -243,11 +227,7 @@ class TreatmentDetailScreen extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            icon,
-            color: AppColors.green,
-            size: 25,
-          ),
+          Icon(icon, color: AppColors.green, size: 25),
 
           const SizedBox(width: 13),
 
@@ -272,8 +252,9 @@ class TreatmentDetailScreen extends StatelessWidget {
                   style: TextStyle(
                     color: highlight ? AppColors.green : Colors.white,
                     fontSize: isLarge ? 20 : 14.5,
-                    fontWeight:
-                        highlight || isLarge ? FontWeight.bold : FontWeight.w500,
+                    fontWeight: highlight || isLarge
+                        ? FontWeight.bold
+                        : FontWeight.w500,
                     height: 1.35,
                   ),
                 ),

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
-import 'app_colors.dart';
-import 'register_screen.dart';
+
 import 'api_service.dart';
+import 'app_colors.dart';
 import 'farmer_dashboard.dart';
+import 'forgot_password_screen.dart';
+import 'register_screen.dart';
+import 'widgets/shared_widgets.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -12,10 +15,12 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  bool _obscurePassword = true;
+  final TextEditingController _emailController = TextEditingController();
+
+  final TextEditingController _passwordController = TextEditingController();
+
   bool _isLoading = false;
 
   @override
@@ -25,51 +30,47 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  // Handles user login
   Future<void> _handleLogin() async {
-    final email = _emailController.text.trim();
-    final password = _passwordController.text;
+    FocusScope.of(context).unfocus();
 
-    if (email.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please fill in all fields'),
-        ),
-      );
+    if (_isLoading) {
       return;
     }
+
+    final bool isValid = _formKey.currentState?.validate() ?? false;
+
+    if (!isValid) {
+      return;
+    }
+
+    final String email = _emailController.text.trim().toLowerCase();
+
+    final String password = _passwordController.text;
 
     setState(() {
       _isLoading = true;
     });
 
     try {
-      // Login API call
-      // JWT token will be saved inside ApiService.login()
-      await ApiService.login(
-        email: email,
-        password: password,
-      );
+      await ApiService.login(email: email, password: password);
 
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
 
-      // Navigate to dashboard after successful login
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(
-          builder: (context) => const FarmerDashboardScreen(),
-        ),
+        MaterialPageRoute(builder: (context) => const FarmerDashboardScreen()),
       );
-    } catch (e) {
-      if (!mounted) return;
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            e.toString().replaceFirst('Exception: ', ''),
-          ),
-          backgroundColor: Colors.red,
-        ),
+      showAppSnackBar(
+        context,
+        error.toString().replaceFirst('Exception: ', ''),
+        isError: true,
       );
     } finally {
       if (mounted) {
@@ -80,283 +81,218 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  void _openForgotPassword() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            ForgotPasswordScreen(initialEmail: _emailController.text.trim()),
+      ),
+    );
+  }
+
+  void _openRegisterScreen() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const RegisterScreen()),
+    );
+  }
+
+  String? _validateEmail(String? value) {
+    final String email = value?.trim() ?? '';
+
+    if (email.isEmpty) {
+      return 'Email address is required.';
+    }
+
+    final RegExp emailPattern = RegExp(
+      r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$',
+    );
+
+    if (!emailPattern.hasMatch(email)) {
+      return 'Enter a valid email address.';
+    }
+
+    return null;
+  }
+
+  String? _validatePassword(String? value) {
+    if (value == null || value.isEmpty) {
+      return 'Password is required.';
+    }
+
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bgDark,
+    return AppScreen(
+      resizeToAvoidBottomInset: true,
       body: SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(0, 60, 0, 32),
-                child: Column(
-                  children: [
-                    Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1A2A1A),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: const Color(0xFF2A3A2A),
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.eco,
-                        color: AppColors.green,
-                        size: 38,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    const Text(
-                      'PlantGuard',
-                      style: TextStyle(
-                        color: AppColors.green,
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Precision AI Crop Diagnostics',
-                      style: TextStyle(
-                        color: Color(0xFF9CA3AF),
-                        fontSize: 14,
-                      ),
-                    ),
-                  ],
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            return SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight - 52,
                 ),
-              ),
-
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.cardBg,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: AppColors.borderColor,
-                    ),
-                  ),
-                  padding: const EdgeInsets.all(20),
+                child: IntrinsicHeight(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Access your agricultural dashboard',
-                        style: TextStyle(
-                          color: Color(0xFFD1D5DB),
-                          fontSize: 13,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
+                      const Spacer(),
 
-                      const Text(
-                        'EMAIL ADDRESS',
-                        style: TextStyle(
-                          color: AppColors.labelColor,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-
-                      Container(
-                        decoration: BoxDecoration(
-                          color: AppColors.inputBg,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: AppColors.borderColor,
-                          ),
-                        ),
-                        child: TextField(
-                          controller: _emailController,
-                          keyboardType: TextInputType.emailAddress,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                          ),
-                          decoration: const InputDecoration(
-                            hintText: 'rishav@gmail.com',
-                            hintStyle: TextStyle(
-                              color: AppColors.hintColor,
-                              fontSize: 15,
-                            ),
-                            prefixIcon: Icon(
-                              Icons.mail_outline,
-                              color: AppColors.hintColor,
-                              size: 20,
-                            ),
-                            border: InputBorder.none,
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 14,
-                            ),
-                          ),
-                        ),
+                      const AppHeroHeader(
+                        title: 'PlantGuard',
+                        subtitle: 'Precision AI Crop Diagnostics',
+                        icon: Icons.eco,
+                        iconSize: 44,
+                        boxSize: 82,
                       ),
 
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 36),
 
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'PASSWORD',
-                            style: TextStyle(
-                              color: AppColors.labelColor,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 1.2,
-                            ),
-                          ),
-                          GestureDetector(
-                            onTap: () {
-                              // TODO: Add forgot password navigation later
-                            },
-                            child: const Text(
-                              'Forgot Password?',
-                              style: TextStyle(
-                                color: AppColors.green,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 8),
-
-                      Container(
-                        decoration: BoxDecoration(
-                          color: AppColors.inputBg,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: AppColors.borderColor,
-                          ),
-                        ),
-                        child: TextField(
-                          controller: _passwordController,
-                          obscureText: _obscurePassword,
-                          textCapitalization: TextCapitalization.none,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: '••••••••',
-                            hintStyle: const TextStyle(
-                              color: AppColors.hintColor,
-                              fontSize: 15,
-                            ),
-                            prefixIcon: const Icon(
-                              Icons.lock_outline,
-                              color: AppColors.hintColor,
-                              size: 20,
-                            ),
-                            border: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 14,
-                            ),
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                _obscurePassword
-                                    ? Icons.visibility_off
-                                    : Icons.visibility,
-                                color: AppColors.hintColor,
-                                size: 20,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  _obscurePassword = !_obscurePassword;
-                                });
-                              },
-                            ),
-                          ),
-                        ),
-                      ),
+                      _buildLoginCard(),
 
                       const SizedBox(height: 24),
 
-                      SizedBox(
-                        width: double.infinity,
-                        height: 52,
-                        child: ElevatedButton(
-                          onPressed: _isLoading ? null : _handleLogin,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.green,
-                            foregroundColor: Colors.black,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            elevation: 0,
-                          ),
-                          child: _isLoading
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    color: Colors.black,
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Text(
-                                  'Login',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                        ),
-                      ),
+                      _buildRegisterLink(),
+
+                      const Spacer(),
                     ],
                   ),
                 ),
               ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Text(
-                      "Don't have an account? ",
-                      style: TextStyle(
-                        color: Color(0xFFD1D5DB),
-                        fontSize: 14,
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const RegisterScreen(),
-                          ),
-                        );
-                      },
-                      child: const Text(
-                        'Register',
-                        style: TextStyle(
-                          color: AppColors.green,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
+  Widget _buildLoginCard() {
+    return AppElevatedGlassCard(
+      child: Form(
+        key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
+        child: AutofillGroup(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Welcome back',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 23,
+                  fontWeight: FontWeight.w800,
                 ),
+              ),
+
+              const SizedBox(height: 6),
+
+              const Text(
+                'Access your agricultural dashboard',
+                style: TextStyle(color: AppColors.labelColor, fontSize: 13),
+              ),
+
+              const SizedBox(height: 24),
+
+              const AppFieldLabel(text: 'Email Address'),
+
+              AppTextField(
+                controller: _emailController,
+                hintText: 'farmer@example.com',
+                prefixIcon: Icons.mail_outline,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [
+                  AutofillHints.email,
+                  AutofillHints.username,
+                ],
+                validator: _validateEmail,
+                enabled: !_isLoading,
+              ),
+
+              const SizedBox(height: 18),
+
+              AppFieldLabel(
+                text: 'Password',
+                trailing: TextButton(
+                  onPressed: _isLoading ? null : _openForgotPassword,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 2,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    'Forgot Password?',
+                    style: TextStyle(
+                      color: AppColors.green,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+
+              AppPasswordField(
+                controller: _passwordController,
+                hintText: '••••••••',
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.password],
+                validator: _validatePassword,
+                enabled: !_isLoading,
+                onSubmitted: (_) {
+                  _handleLogin();
+                },
+              ),
+
+              const SizedBox(height: 26),
+
+              AppPrimaryButton(
+                label: 'LOGIN',
+                loadingLabel: 'LOGGING IN...',
+                icon: Icons.login,
+                isLoading: _isLoading,
+                onPressed: _handleLogin,
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildRegisterLink() {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        const Text(
+          "Don't have an account? ",
+          style: TextStyle(color: AppColors.labelColor, fontSize: 14),
+        ),
+        TextButton(
+          onPressed: _isLoading ? null : _openRegisterScreen,
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: const Text(
+            'Register',
+            style: TextStyle(
+              color: AppColors.green,
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

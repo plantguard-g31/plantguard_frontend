@@ -1,125 +1,212 @@
-import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
 
-import 'app_colors.dart';
+import 'analytics_screen.dart';
 import 'api_service.dart';
+import 'app_colors.dart';
+import 'guide_screen.dart';
+import 'history_detail_screen.dart';
+import 'history_screen.dart';
+import 'services/history_item_model.dart';
 import 'profile_screen.dart';
 import 'scan_screen.dart';
-import 'history_screen.dart';
 import 'treatment_screen.dart';
-import 'guide_screen.dart';
-import 'analytics_screen.dart';
 import 'user_cache.dart';
+import 'widgets/shared_widgets.dart';
 
 class FarmerDashboardScreen extends StatefulWidget {
   const FarmerDashboardScreen({super.key});
 
   @override
-  State<FarmerDashboardScreen> createState() =>
-      _FarmerDashboardScreenState();
+  State<FarmerDashboardScreen> createState() => _FarmerDashboardScreenState();
 }
 
 class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
-  String userName = "Loading...";
+  String userName = 'Loading...';
   String? profilePhotoUrl;
+
+  late Future<List<HistoryItemModel>> recentActivitiesFuture;
 
   @override
   void initState() {
     super.initState();
 
+    recentActivitiesFuture = _fetchRecentActivities();
+
     loadCachedUser();
     loadUserProfile();
   }
 
-  Future<void> loadCachedUser() async {
-    final cached = await UserCache.getUser();
+  Future<List<HistoryItemModel>> _fetchRecentActivities() {
+    return ApiService.getHistoryList(limit: 3, offset: 0);
+  }
 
-    if (!mounted) return;
+  Future<void> refreshRecentActivities() async {
+    final Future<List<HistoryItemModel>> newFuture = _fetchRecentActivities();
+
+    if (!mounted) {
+      return;
+    }
 
     setState(() {
-      userName = cached['name'] ?? 'User';
-      profilePhotoUrl = cached['photo_url'];
+      recentActivitiesFuture = newFuture;
+    });
+
+    try {
+      await newFuture;
+    } catch (_) {
+      // FutureBuilder displays the request error.
+    }
+  }
+
+  Future<void> refreshDashboard() async {
+    await Future.wait<void>(<Future<void>>[
+      refreshRecentActivities(),
+      loadUserProfile(),
+    ]);
+  }
+
+  Future<void> loadCachedUser() async {
+    final Map<String, dynamic> cached = await UserCache.getUser();
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      userName = cached['name']?.toString() ?? 'User';
+      profilePhotoUrl = cached['photo_url']?.toString();
     });
   }
 
   Future<void> loadUserProfile() async {
-    print("STEP 1 - loadUserProfile started");
-
     try {
-      final user = await ApiService.getCurrentUser();
+      final Map<String, dynamic> user = await ApiService.getCurrentUser();
 
-      print("STEP 2 - API Success");
-      print("USER DATA: $user");
-
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
 
       setState(() {
-        userName = user['name'] ?? 'User';
-        profilePhotoUrl = user['profile_picture_url'];
+        userName = user['name']?.toString() ?? 'User';
 
-        print("STEP 3 - State Updated");
-        print("PHOTO URL: $profilePhotoUrl");
+        profilePhotoUrl = user['profile_picture_url']?.toString();
       });
-    } catch (e) {
-      print("PROFILE ERROR: $e");
+    } catch (_) {
+      // Cached user information remains visible.
     }
   }
 
-  void openScanScreen() {
-    Navigator.push(
+  Future<void> openScanScreen() async {
+    await Navigator.push<void>(
       context,
-      MaterialPageRoute(
-        builder: (context) => const ScanScreen(),
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) {
+          return const ScanScreen();
+        },
       ),
     );
+
+    if (!mounted) {
+      return;
+    }
+
+    await refreshRecentActivities();
   }
 
-  void openHistoryScreen() {
-    Navigator.push(
+  Future<void> openHistoryScreen() async {
+    await Navigator.push<void>(
       context,
-      MaterialPageRoute(
-        builder: (context) => const HistoryScreen(),
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) {
+          return const HistoryScreen();
+        },
       ),
     );
+
+    if (!mounted) {
+      return;
+    }
+
+    await refreshRecentActivities();
+  }
+
+  Future<void> openRecentActivity(HistoryItemModel item) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) {
+          return HistoryDetailScreen(historyId: item.id);
+        },
+      ),
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    await refreshRecentActivities();
   }
 
   void openTreatmentScreen() {
-    Navigator.push(
+    Navigator.push<void>(
       context,
-      MaterialPageRoute(
-        builder: (context) => const TreatmentScreen(),
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) {
+          return const TreatmentScreen();
+        },
       ),
     );
   }
 
   void openGuideScreen() {
-    Navigator.push(
+    Navigator.push<void>(
       context,
-      MaterialPageRoute(
-        builder: (context) => const GuideScreen(),
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) {
+          return const GuideScreen();
+        },
       ),
     );
   }
 
   void openAnalyticsScreen() {
-    Navigator.push(
+    Navigator.push<void>(
       context,
-      MaterialPageRoute(
-        builder: (context) => const AnalyticsScreen(),
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) {
+          return const AnalyticsScreen();
+        },
       ),
     );
   }
 
-  void openProfileScreen() {
-    Navigator.push(
+  Future<void> openProfileScreen() async {
+    final String previousLanguage = ApiService.currentLanguage;
+
+    await Navigator.push<void>(
       context,
-      MaterialPageRoute(
-        builder: (context) => const ProfileScreen(),
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) {
+          return const ProfileScreen();
+        },
       ),
     );
+
+    if (!mounted) {
+      return;
+    }
+
+    final bool languageChanged = previousLanguage != ApiService.currentLanguage;
+
+    await loadUserProfile();
+
+    if (languageChanged) {
+      await refreshRecentActivities();
+    }
   }
 
-  void _handleBottomNavigation(int index) {
+  void handleBottomNavigation(int index) {
     if (index == 0) {
       return;
     }
@@ -136,235 +223,485 @@ class _FarmerDashboardScreenState extends State<FarmerDashboardScreen> {
 
     if (index == 3) {
       openProfileScreen();
-      return;
     }
+  }
+
+  bool isHealthyItem(HistoryItemModel item) {
+    final String disease = item.displayDisease.trim().toLowerCase();
+
+    final String severity = item.severity.trim().toLowerCase();
+
+    return disease.contains('healthy') || severity == 'healthy';
+  }
+
+  Color severityColor(String severity) {
+    final String value = severity.trim().toLowerCase();
+
+    if (value == 'healthy') {
+      return AppColors.green;
+    }
+
+    if (value == 'severe') {
+      return Colors.redAccent;
+    }
+
+    if (value == 'moderate') {
+      return Colors.orangeAccent;
+    }
+
+    if (value == 'mild') {
+      return AppColors.green;
+    }
+
+    return AppColors.labelColor;
+  }
+
+  IconData severityIcon(String severity) {
+    final String value = severity.trim().toLowerCase();
+
+    if (value == 'healthy') {
+      return Icons.verified_outlined;
+    }
+
+    if (value == 'severe') {
+      return Icons.crisis_alert_rounded;
+    }
+
+    if (value == 'moderate') {
+      return Icons.warning_amber_rounded;
+    }
+
+    if (value == 'mild') {
+      return Icons.eco_outlined;
+    }
+
+    return Icons.info_outline_rounded;
+  }
+
+  String cropEmoji(String cropType) {
+    final String crop = cropType.trim().toLowerCase();
+
+    if (crop.contains('tomato')) {
+      return '🍅';
+    }
+
+    if (crop.contains('potato')) {
+      return '🥔';
+    }
+
+    if (crop.contains('bell') || crop.contains('pepper')) {
+      return '🫑';
+    }
+
+    return '🌱';
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bgDark,
-      bottomNavigationBar: BottomNavigationBar(
-        backgroundColor: AppColors.bgDark,
-        selectedItemColor: AppColors.green,
-        unselectedItemColor: AppColors.labelColor,
-        type: BottomNavigationBarType.fixed,
+    return AppScreen(
+      extendBody: true,
+      bottomNavigationBar: AppBottomNavigationBar(
         currentIndex: 0,
-        onTap: _handleBottomNavigation,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home),
-            label: "Home",
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.qr_code_scanner),
-            label: "Scan",
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.history),
-            label: "History",
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline),
-            label: "Profile",
-          ),
-        ],
+        onTap: handleBottomNavigation,
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              /// Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    "PlantGuard",
-                    style: TextStyle(
-                      color: AppColors.green,
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: openProfileScreen,
-                    child: CircleAvatar(
-                      radius: 18,
-                      backgroundColor: AppColors.green,
-                      backgroundImage:
-                          profilePhotoUrl != null &&
-                                  profilePhotoUrl!.isNotEmpty
-                              ? CachedNetworkImageProvider(
-                                  profilePhotoUrl!,
-                                )
-                              : null,
-                      child: profilePhotoUrl == null ||
-                              profilePhotoUrl!.isEmpty
-                          ? const Icon(
-                              Icons.person,
-                              color: Colors.white,
-                              size: 22,
-                            )
-                          : null,
-                    ),
-                  ),
-                ],
-              ),
+        child: RefreshIndicator(
+          color: AppColors.green,
+          backgroundColor: AppColors.cardBg,
+          onRefresh: refreshDashboard,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 110),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                _buildHeader(),
 
-              const SizedBox(height: 25),
+                const SizedBox(height: 32),
 
-              const Text(
-                "FARMER DASHBOARD",
-                style: TextStyle(
-                  color: AppColors.green,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.2,
-                ),
-              ),
-
-              const SizedBox(height: 8),
-
-              Text(
-                "Welcome, $userName",
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-
-              const SizedBox(height: 30),
-
-              const Text(
-                "Quick Actions",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-
-              const SizedBox(height: 15),
-
-              _buildCard(
-                icon: Icons.bar_chart,
-                title: "Analytics",
-                iconColor: Colors.purpleAccent,
-                onTap: openAnalyticsScreen,
-              ),
-
-              const SizedBox(height: 12),
-
-              _buildCard(
-                icon: Icons.history,
-                title: "History",
-                iconColor: AppColors.green,
-                onTap: openHistoryScreen,
-              ),
-
-              const SizedBox(height: 12),
-
-              _buildCard(
-                icon: Icons.menu_book_outlined,
-                title: "Guide",
-                iconColor: Colors.blue,
-                onTap: openGuideScreen,
-              ),
-
-              const SizedBox(height: 12),
-
-              _buildCard(
-                icon: Icons.info_outline,
-                title: "About Us",
-                iconColor: Colors.white,
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('About Us screen will be added later.'),
-                    ),
-                  );
-                },
-              ),
-
-              const SizedBox(height: 12),
-
-              _buildCard(
-                icon: Icons.medical_services_outlined,
-                title: "Treatment",
-                iconColor: Colors.amber,
-                onTap: openTreatmentScreen,
-              ),
-
-              const Spacer(),
-
-              SizedBox(
-                width: double.infinity,
-                height: 58,
-                child: ElevatedButton.icon(
-                  onPressed: openScanScreen,
-                  icon: const Icon(
-                    Icons.qr_code_scanner,
-                    color: Colors.black,
-                  ),
-                  label: const Text(
-                    "DIAGNOSE YOUR PLANT",
-                    style: TextStyle(
-                      color: Colors.black,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1,
-                    ),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.green,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
+                const Text(
+                  'FARMER DASHBOARD',
+                  style: TextStyle(
+                    color: AppColors.green,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.5,
                   ),
                 ),
-              ),
 
-              const SizedBox(height: 20),
-            ],
+                const SizedBox(height: 8),
+
+                Text(
+                  'Welcome, $userName',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 27,
+                    fontWeight: FontWeight.w800,
+                    height: 1.2,
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                const Text(
+                  'Monitor your crops and quickly access PlantGuard tools.',
+                  style: TextStyle(
+                    color: AppColors.labelColor,
+                    fontSize: 14,
+                    height: 1.45,
+                  ),
+                ),
+
+                const SizedBox(height: 28),
+
+                _buildDiagnosisCard(),
+
+                const SizedBox(height: 28),
+
+                _buildRecentActivities(),
+
+                const SizedBox(height: 28),
+
+                const AppSectionHeader(
+                  title: 'Quick Actions',
+                  margin: EdgeInsets.only(bottom: 14),
+                ),
+
+                AppActionTile(
+                  icon: Icons.bar_chart_rounded,
+                  title: 'Analytics',
+                  subtitle: 'View crop diagnosis insights',
+                  iconColor: Colors.purpleAccent,
+                  onTap: openAnalyticsScreen,
+                ),
+
+                AppActionTile(
+                  icon: Icons.history_rounded,
+                  title: 'History',
+                  subtitle: 'Review previous diagnoses',
+                  iconColor: AppColors.green,
+                  onTap: openHistoryScreen,
+                ),
+
+                AppActionTile(
+                  icon: Icons.menu_book_outlined,
+                  title: 'Guide',
+                  subtitle: 'Learn how to use PlantGuard',
+                  iconColor: Colors.lightBlueAccent,
+                  onTap: openGuideScreen,
+                ),
+
+                AppActionTile(
+                  icon: Icons.medical_services_outlined,
+                  title: 'Treatment',
+                  subtitle: 'Browse treatment recommendations',
+                  iconColor: Colors.amberAccent,
+                  onTap: openTreatmentScreen,
+                ),
+
+                AppActionTile(
+                  icon: Icons.info_outline,
+                  title: 'About Us',
+                  subtitle: 'Learn more about PlantGuard',
+                  iconColor: Colors.white,
+                  margin: EdgeInsets.zero,
+                  onTap: () {
+                    showAppSnackBar(
+                      context,
+                      'About Us screen will be added later.',
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildCard({
-    required IconData icon,
-    required String title,
-    required Color iconColor,
-    required VoidCallback onTap,
-  }) {
-    return Container(
-      height: 65,
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: AppColors.borderColor,
+  Widget _buildHeader() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: <Widget>[
+        const Row(
+          children: <Widget>[
+            AppIconBox(
+              icon: Icons.eco,
+              size: 46,
+              iconSize: 27,
+              borderRadius: 14,
+              backgroundColor: Color(0x801A3421),
+              borderColor: AppUiTokens.glassBorderStrong,
+              glow: true,
+            ),
+
+            SizedBox(width: 12),
+
+            Text(
+              'PlantGuard',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.2,
+              ),
+            ),
+          ],
         ),
-      ),
-      child: ListTile(
-        leading: Icon(icon, color: iconColor),
-        title: Text(
-          title,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
+
+        GestureDetector(
+          onTap: openProfileScreen,
+          child: Container(
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.green, width: 1.5),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: AppColors.green.withValues(alpha: 0.18),
+                  blurRadius: 20,
+                ),
+              ],
+            ),
+            child: CircleAvatar(
+              radius: 21,
+              backgroundColor: AppColors.cardBg,
+              backgroundImage:
+                  profilePhotoUrl != null && profilePhotoUrl!.isNotEmpty
+                  ? CachedNetworkImageProvider(profilePhotoUrl!)
+                  : null,
+              child: profilePhotoUrl == null || profilePhotoUrl!.isEmpty
+                  ? const Icon(Icons.person, color: AppColors.green, size: 24)
+                  : null,
+            ),
           ),
         ),
-        trailing: const Icon(
-          Icons.arrow_forward_ios,
-          color: AppColors.labelColor,
-          size: 16,
+      ],
+    );
+  }
+
+  Widget _buildDiagnosisCard() {
+    return AppElevatedGlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const AppIconBox(
+            icon: Icons.document_scanner_outlined,
+            size: 58,
+            iconSize: 30,
+            borderRadius: 18,
+            backgroundColor: Color(0x298BEA62),
+            borderColor: Color(0x738BEA62),
+          ),
+
+          const SizedBox(height: 18),
+
+          const Text(
+            'Diagnose your plant',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          const Text(
+            'Capture or upload a plant leaf image to receive an AI-powered diagnosis.',
+            style: TextStyle(
+              color: AppColors.labelColor,
+              fontSize: 14,
+              height: 1.45,
+            ),
+          ),
+
+          const SizedBox(height: 22),
+
+          AppPrimaryButton(
+            label: 'DIAGNOSE YOUR PLANT',
+            icon: Icons.qr_code_scanner,
+            onPressed: openScanScreen,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecentActivities() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        AppSectionHeader(
+          title: 'Recent Activities',
+          actionText: 'View All',
+          onAction: openHistoryScreen,
         ),
-        onTap: onTap,
+
+        FutureBuilder<List<HistoryItemModel>>(
+          future: recentActivitiesFuture,
+          builder:
+              (
+                BuildContext context,
+                AsyncSnapshot<List<HistoryItemModel>> snapshot,
+              ) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const AppGlassCard(
+                    width: double.infinity,
+                    height: 96,
+                    padding: EdgeInsets.zero,
+                    child: AppLoadingView(compact: true),
+                  );
+                }
+
+                if (snapshot.hasError) {
+                  final String message = snapshot.error.toString().replaceFirst(
+                    'Exception: ',
+                    '',
+                  );
+
+                  return AppGlassCard(
+                    width: double.infinity,
+                    padding: EdgeInsets.zero,
+                    borderColor: Colors.redAccent.withValues(alpha: 0.45),
+                    child: AppErrorView(
+                      title: 'Could not load activities',
+                      message: message,
+                      retryLabel: 'TRY AGAIN',
+                      compact: true,
+                      onRetry: refreshRecentActivities,
+                    ),
+                  );
+                }
+
+                final List<HistoryItemModel> items =
+                    snapshot.data ?? <HistoryItemModel>[];
+
+                if (items.isEmpty) {
+                  return const AppGlassCard(
+                    width: double.infinity,
+                    padding: EdgeInsets.zero,
+                    child: AppEmptyView(
+                      title: 'No recent diagnoses',
+                      message:
+                          'Your latest diagnosis records will appear here.',
+                      icon: Icons.history,
+                      compact: true,
+                    ),
+                  );
+                }
+
+                return Column(
+                  children: <Widget>[
+                    for (
+                      int index = 0;
+                      index < items.length;
+                      index++
+                    ) ...<Widget>[
+                      _buildRecentActivityCard(items[index]),
+                      if (index != items.length - 1) const SizedBox(height: 10),
+                    ],
+                  ],
+                );
+              },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRecentActivityCard(HistoryItemModel item) {
+    final bool isHealthy = isHealthyItem(item);
+
+    final String displayedStatus = isHealthy ? 'Healthy' : item.severity;
+
+    final Color statusColor = severityColor(displayedStatus);
+
+    final IconData statusIcon = severityIcon(displayedStatus);
+
+    return AppGlassCard(
+      width: double.infinity,
+      padding: const EdgeInsets.all(15),
+      onTap: () {
+        openRecentActivity(item);
+      },
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 48,
+            height: 48,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.green.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Text(
+              cropEmoji(item.cropType),
+              style: const TextStyle(fontSize: 24, height: 1),
+            ),
+          ),
+
+          const SizedBox(width: 13),
+
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  item.displayDisease,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+
+                const SizedBox(height: 5),
+
+                Text(
+                  '${item.displayCrop} • ${item.displayDate}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.labelColor,
+                    fontSize: 11.5,
+                  ),
+                ),
+
+                const SizedBox(height: 9),
+
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: <Widget>[
+                    AppStatusChip(
+                      text: item.displayConfidence,
+                      color: AppColors.green,
+                      icon: Icons.analytics_outlined,
+                      compact: true,
+                    ),
+                    AppStatusChip(
+                      text: displayedStatus,
+                      color: statusColor,
+                      icon: statusIcon,
+                      compact: true,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(width: 8),
+
+          const Icon(
+            Icons.arrow_forward_ios,
+            color: AppColors.labelColor,
+            size: 15,
+          ),
+        ],
       ),
     );
   }

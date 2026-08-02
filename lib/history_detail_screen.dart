@@ -2,14 +2,12 @@ import 'package:flutter/material.dart';
 
 import 'api_service.dart';
 import 'app_colors.dart';
+import 'widgets/shared_widgets.dart';
 
 class HistoryDetailScreen extends StatefulWidget {
-  final String historyId;
+  const HistoryDetailScreen({super.key, required this.historyId});
 
-  const HistoryDetailScreen({
-    super.key,
-    required this.historyId,
-  });
+  final String historyId;
 
   @override
   State<HistoryDetailScreen> createState() => _HistoryDetailScreenState();
@@ -18,18 +16,96 @@ class HistoryDetailScreen extends StatefulWidget {
 class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
   late Future<Map<String, dynamic>> detailFuture;
 
+  bool isDeleting = false;
+
   @override
   void initState() {
     super.initState();
-    detailFuture = ApiService.getHistoryDetail(widget.historyId);
+    detailFuture = _fetchHistoryDetail();
+  }
+
+  Future<Map<String, dynamic>> _fetchHistoryDetail() {
+    return ApiService.getHistoryDetail(widget.historyId);
+  }
+
+  Future<void> reloadDetail() async {
+    final Future<Map<String, dynamic>> newFuture = _fetchHistoryDetail();
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      detailFuture = newFuture;
+    });
+
+    try {
+      await newFuture;
+    } catch (_) {
+      // FutureBuilder displays the error state.
+    }
+  }
+
+  Future<void> deleteHistory() async {
+    if (isDeleting) {
+      return;
+    }
+
+    final bool confirmed = await showAppConfirmationDialog(
+      context: context,
+      title: 'Delete Diagnosis?',
+      message:
+          'Are you sure you want to delete this diagnosis history?\n\nThis action cannot be undone.',
+      confirmLabel: 'Delete',
+      icon: Icons.delete_outline,
+      isDestructive: true,
+    );
+
+    if (!confirmed || !mounted) {
+      return;
+    }
+
+    setState(() {
+      isDeleting = true;
+    });
+
+    try {
+      await ApiService.deleteHistoryItem(widget.historyId);
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        isDeleting = false;
+      });
+
+      Navigator.pop(context, true);
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        isDeleting = false;
+      });
+
+      showAppSnackBar(
+        context,
+        error.toString().replaceFirst('Exception: ', ''),
+        isError: true,
+      );
+    }
   }
 
   String cleanText(dynamic value, {String fallback = 'Not available'}) {
-    if (value == null) return fallback;
+    if (value == null) {
+      return fallback;
+    }
 
-    final text = value.toString().trim();
+    final String text = value.toString().trim();
 
-    if (text.isEmpty || text == 'null') {
+    if (text.isEmpty || text.toLowerCase() == 'null') {
       return fallback;
     }
 
@@ -37,7 +113,9 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
   }
 
   String formatConfidence(dynamic value) {
-    if (value == null) return '0.0%';
+    if (value == null) {
+      return '0.0%';
+    }
 
     double number = 0;
 
@@ -48,19 +126,21 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     }
 
     if (number <= 1) {
-      number = number * 100;
+      number *= 100;
     }
 
     return '${number.toStringAsFixed(1)}%';
   }
 
   String formatDate(dynamic value) {
-    if (value == null) return 'Date not available';
+    if (value == null) {
+      return 'Date not available';
+    }
 
     try {
-      final date = DateTime.parse(value.toString()).toLocal();
+      final DateTime date = DateTime.parse(value.toString()).toLocal();
 
-      final months = [
+      const List<String> months = <String>[
         'January',
         'February',
         'March',
@@ -75,177 +155,272 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
         'December',
       ];
 
-      return '${months[date.month - 1]} ${date.day}, ${date.year}';
+      return '${months[date.month - 1]} '
+          '${date.day}, ${date.year}';
     } catch (_) {
       return 'Date not available';
     }
   }
 
   Color severityColor(String severity) {
-    final value = severity.toLowerCase();
+    final String value = severity.trim().toLowerCase();
 
-    if (value == 'severe') return Colors.redAccent;
-    if (value == 'moderate') return Colors.orangeAccent;
-    if (value == 'mild') return AppColors.green;
+    if (value == 'healthy') {
+      return AppColors.green;
+    }
+
+    if (value == 'severe') {
+      return Colors.redAccent;
+    }
+
+    if (value == 'moderate') {
+      return Colors.orangeAccent;
+    }
+
+    if (value == 'mild') {
+      return AppColors.green;
+    }
 
     return AppColors.labelColor;
   }
 
+  IconData severityIcon(String severity) {
+    final String value = severity.trim().toLowerCase();
+
+    if (value == 'healthy') {
+      return Icons.verified_outlined;
+    }
+
+    if (value == 'severe') {
+      return Icons.crisis_alert_rounded;
+    }
+
+    if (value == 'moderate') {
+      return Icons.warning_amber_rounded;
+    }
+
+    if (value == 'mild') {
+      return Icons.eco_outlined;
+    }
+
+    return Icons.info_outline_rounded;
+  }
+
+  String cropEmoji(String cropType) {
+    final String crop = cropType.trim().toLowerCase();
+
+    if (crop.contains('tomato')) {
+      return '🍅';
+    }
+
+    if (crop.contains('potato')) {
+      return '🥔';
+    }
+
+    if (crop.contains('bell') || crop.contains('pepper')) {
+      return '🫑';
+    }
+
+    return '🌱';
+  }
+
+  bool isHealthyDiagnosis(Map<String, dynamic> data, String disease) {
+    final dynamic healthyValue = data['is_healthy'];
+
+    if (healthyValue is bool) {
+      return healthyValue;
+    }
+
+    final String normalizedValue =
+        healthyValue?.toString().trim().toLowerCase() ?? '';
+
+    return normalizedValue == 'true' ||
+        disease.toLowerCase().contains('healthy');
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bgDark,
-      appBar: AppBar(
-        backgroundColor: AppColors.bgDark,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new,
-            color: Colors.white,
-          ),
-          onPressed: () {
-            Navigator.pop(context);
-          },
+    return PopScope(
+      canPop: !isDeleting,
+      child: AppScreen(
+        appBar: AppPageAppBar(
+          title: 'History Detail',
+          onBack: isDeleting
+              ? () {}
+              : () {
+                  Navigator.pop(context);
+                },
+          actions: <Widget>[
+            if (isDeleting)
+              const Padding(
+                padding: EdgeInsets.only(right: 18),
+                child: Center(
+                  child: SizedBox(
+                    width: 21,
+                    height: 21,
+                    child: CircularProgressIndicator(
+                      color: Colors.redAccent,
+                      strokeWidth: 2.2,
+                    ),
+                  ),
+                ),
+              )
+            else
+              IconButton(
+                tooltip: 'Delete diagnosis',
+                onPressed: deleteHistory,
+                icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+              ),
+          ],
         ),
-        title: const Text(
-          'History Detail',
-          style: TextStyle(
-            color: AppColors.green,
-            fontWeight: FontWeight.bold,
+        body: SafeArea(
+          top: false,
+          child: FutureBuilder<Map<String, dynamic>>(
+            future: detailFuture,
+            builder:
+                (
+                  BuildContext context,
+                  AsyncSnapshot<Map<String, dynamic>> snapshot,
+                ) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const AppLoadingView(
+                      message: 'Loading diagnosis details...',
+                    );
+                  }
+
+                  if (snapshot.hasError) {
+                    return AppErrorView(
+                      title: 'Could not load details',
+                      message: snapshot.error.toString().replaceFirst(
+                        'Exception: ',
+                        '',
+                      ),
+                      onRetry: reloadDetail,
+                    );
+                  }
+
+                  final Map<String, dynamic> data =
+                      snapshot.data ?? <String, dynamic>{};
+
+                  return _buildDetailContent(data);
+                },
           ),
         ),
       ),
-      body: FutureBuilder<Map<String, dynamic>>(
-        future: detailFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(
-                color: AppColors.green,
-              ),
-            );
-          }
+    );
+  }
 
-          if (snapshot.hasError) {
-            return _buildErrorView(
-              snapshot.error.toString().replaceFirst('Exception: ', ''),
-            );
-          }
+  Widget _buildDetailContent(Map<String, dynamic> data) {
+    final dynamic treatmentValue = data['treatment'];
 
-          final data = snapshot.data ?? {};
+    final Map<String, dynamic> treatment = treatmentValue is Map
+        ? Map<String, dynamic>.from(treatmentValue)
+        : <String, dynamic>{};
 
-          final treatment = data['treatment'] is Map<String, dynamic>
-              ? data['treatment'] as Map<String, dynamic>
-              : <String, dynamic>{};
+    final String disease = cleanText(
+      data['disease_label'] ?? data['disease'],
+      fallback: 'Unknown Disease',
+    );
 
-          final disease = cleanText(
-            data['disease_label'] ?? data['disease'],
-            fallback: 'Unknown Disease',
-          );
+    final bool isHealthy = isHealthyDiagnosis(data, disease);
 
-          final crop = cleanText(
-            data['crop_type'] ?? data['crop'],
-            fallback: 'Unknown Crop',
-          ).toUpperCase();
+    final String crop = cleanText(
+      data['crop_type'] ?? data['crop'],
+      fallback: 'Unknown Crop',
+    ).toUpperCase();
 
-          final severity = cleanText(
-            data['severity'],
-            fallback: 'Not assigned',
-          );
+    final String severity = cleanText(
+      data['severity'],
+      fallback: 'Not assigned',
+    );
 
-          final confidence = formatConfidence(data['confidence']);
-          final diagnosedAt = formatDate(data['diagnosed_at']);
-          final severityChipColor = severityColor(severity);
+    final String displayedStatus = isHealthy ? 'Healthy' : severity;
 
-          final preHarvestValue =
-              treatment['pre_harvest_interval_days'] ??
-              data['pre_harvest_interval_days'];
+    final String confidence = formatConfidence(data['confidence']);
 
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildMainCard(
-                  disease: disease,
-                  crop: crop,
-                  confidence: confidence,
-                  severity: severity,
-                  severityColor: severityChipColor,
-                  diagnosedAt: diagnosedAt,
-                ),
+    final String diagnosedAt = formatDate(data['diagnosed_at']);
 
-                const SizedBox(height: 18),
+    final Color currentSeverityColor = severityColor(displayedStatus);
 
-                const Text(
-                  'Treatment Recommendation',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+    final dynamic preHarvestValue =
+        treatment['pre_harvest_interval_days'] ??
+        data['pre_harvest_interval_days'];
 
-                const SizedBox(height: 12),
+    final String preHarvestText = preHarvestValue == null
+        ? 'Not available'
+        : '${cleanText(preHarvestValue)} days';
 
-                _buildInfoCard(
-                  icon: Icons.medical_services_outlined,
-                  title: 'Pesticide / Treatment',
-                  value: cleanText(
-                    treatment['pesticide_name'] ??
-                        treatment['pesticide'] ??
-                        data['pesticide'],
-                  ),
-                ),
+    return RefreshIndicator(
+      color: AppColors.green,
+      backgroundColor: AppColors.cardBg,
+      onRefresh: reloadDetail,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
+        children: <Widget>[
+          _buildMainCard(
+            disease: disease,
+            crop: crop,
+            confidence: confidence,
+            severity: displayedStatus,
+            severityColor: currentSeverityColor,
+            diagnosedAt: diagnosedAt,
+          ),
 
-                _buildInfoCard(
-                  icon: Icons.science_outlined,
-                  title: 'Dosage',
-                  value: cleanText(
-                    treatment['dosage'] ?? data['dosage'],
-                  ),
-                ),
+          const SizedBox(height: 26),
 
-                _buildInfoCard(
-                  icon: Icons.schedule,
-                  title: 'Application Timing',
-                  value: cleanText(
-                    treatment['application_timing'] ??
-                        data['application_timing'],
-                  ),
-                ),
+          const AppSectionHeader(
+            title: 'Treatment Recommendation',
+            margin: EdgeInsets.only(bottom: 13),
+          ),
 
-                _buildInfoCard(
-                  icon: Icons.health_and_safety_outlined,
-                  title: 'Safety Instructions',
-                  value: cleanText(
-                    treatment['safety_instructions'] ??
-                        data['safety_instructions'],
-                  ),
-                ),
-
-                _buildInfoCard(
-                  icon: Icons.calendar_month_outlined,
-                  title: 'Pre-Harvest Interval',
-                  value: preHarvestValue == null
-                      ? 'Not available'
-                      : '${cleanText(preHarvestValue)} days',
-                ),
-
-                _buildInfoCard(
-                  icon: Icons.link,
-                  title: 'Source Reference',
-                  value: cleanText(
-                    treatment['source_reference'] ??
-                        data['source_reference'],
-                  ),
-                ),
-
-                const SizedBox(height: 20),
-              ],
+          _buildInfoCard(
+            icon: Icons.medical_services_outlined,
+            title: 'Pesticide / Treatment',
+            value: cleanText(
+              treatment['pesticide_name'] ??
+                  treatment['pesticide'] ??
+                  data['pesticide'],
             ),
-          );
-        },
+          ),
+
+          _buildInfoCard(
+            icon: Icons.science_outlined,
+            title: 'Dosage',
+            value: cleanText(treatment['dosage'] ?? data['dosage']),
+          ),
+
+          _buildInfoCard(
+            icon: Icons.schedule,
+            title: 'Application Timing',
+            value: cleanText(
+              treatment['application_timing'] ?? data['application_timing'],
+            ),
+          ),
+
+          _buildInfoCard(
+            icon: Icons.health_and_safety_outlined,
+            title: 'Safety Instructions',
+            value: cleanText(
+              treatment['safety_instructions'] ?? data['safety_instructions'],
+            ),
+          ),
+
+          _buildInfoCard(
+            icon: Icons.calendar_month_outlined,
+            title: 'Pre-Harvest Interval',
+            value: preHarvestText,
+          ),
+
+          _buildInfoCard(
+            icon: Icons.link,
+            title: 'Source Reference',
+            value: cleanText(
+              treatment['source_reference'] ?? data['source_reference'],
+            ),
+            margin: EdgeInsets.zero,
+          ),
+        ],
       ),
     );
   }
@@ -258,56 +433,108 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     required Color severityColor,
     required String diagnosedAt,
   }) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.borderColor),
-      ),
+    return AppElevatedGlassCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(
-            Icons.local_florist,
-            color: AppColors.green,
-            size: 42,
+        children: <Widget>[
+          Container(
+            width: 62,
+            height: 62,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.green.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(19),
+              border: Border.all(
+                color: AppColors.green.withValues(alpha: 0.55),
+              ),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: AppColors.green.withValues(alpha: 0.16),
+                  blurRadius: 16,
+                  spreadRadius: 1,
+                ),
+              ],
+            ),
+            child: Text(
+              cropEmoji(crop),
+              style: const TextStyle(fontSize: 33, height: 1),
+            ),
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 18),
 
           Text(
             disease,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
+              height: 1.25,
             ),
+          ),
+
+          const SizedBox(height: 9),
+
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const Icon(Icons.grass, color: AppColors.green, size: 17),
+
+              const SizedBox(width: 7),
+
+              Expanded(
+                child: Text(
+                  crop,
+                  style: const TextStyle(
+                    color: AppColors.labelColor,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
 
           const SizedBox(height: 8),
 
-          Text(
-            '$crop • $diagnosedAt',
-            style: const TextStyle(
-              color: AppColors.labelColor,
-              fontSize: 13,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const Icon(
+                Icons.calendar_today_outlined,
+                color: AppColors.green,
+                size: 16,
+              ),
+
+              const SizedBox(width: 8),
+
+              Expanded(
+                child: Text(
+                  diagnosedAt,
+                  style: const TextStyle(
+                    color: AppColors.labelColor,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
 
-          Row(
-            children: [
-              _buildChip(
+          Wrap(
+            spacing: 9,
+            runSpacing: 9,
+            children: <Widget>[
+              AppStatusChip(
                 text: confidence,
                 color: AppColors.green,
+                icon: Icons.analytics_outlined,
               ),
-              const SizedBox(width: 10),
-              _buildChip(
+              AppStatusChip(
                 text: severity,
                 color: severityColor,
+                icon: severityIcon(severity),
               ),
             ],
           ),
@@ -320,44 +547,41 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     required IconData icon,
     required String title,
     required String value,
+    EdgeInsetsGeometry margin = const EdgeInsets.only(bottom: 12),
   }) {
-    return Container(
+    return AppGlassCard(
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: margin,
       padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: AppColors.borderColor),
-      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            icon,
-            color: AppColors.green,
-            size: 24,
-          ),
+        children: <Widget>[
+          AppIconBox(icon: icon, size: 45, iconSize: 23, borderRadius: 13),
+
           const SizedBox(width: 13),
+
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+              children: <Widget>[
                 Text(
-                  title,
+                  title.toUpperCase(),
                   style: const TextStyle(
                     color: AppColors.labelColor,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
                   ),
                 ),
-                const SizedBox(height: 6),
+
+                const SizedBox(height: 7),
+
                 Text(
                   value,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 14.5,
-                    height: 1.35,
+                    height: 1.45,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -365,81 +589,6 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildChip({
-    required String text,
-    required Color color,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 6,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.inputBg,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildErrorView(String message) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.error_outline,
-              color: Colors.redAccent,
-              size: 56,
-            ),
-            const SizedBox(height: 14),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 15,
-              ),
-            ),
-            const SizedBox(height: 18),
-            ElevatedButton.icon(
-              onPressed: () {
-                setState(() {
-                  detailFuture =
-                      ApiService.getHistoryDetail(widget.historyId);
-                });
-              },
-              icon: const Icon(
-                Icons.refresh,
-                color: Colors.black,
-              ),
-              label: const Text(
-                'TRY AGAIN',
-                style: TextStyle(
-                  color: Colors.black,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.green,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

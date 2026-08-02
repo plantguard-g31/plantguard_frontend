@@ -1,10 +1,12 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import 'app_colors.dart';
 import 'api_service.dart';
+import 'app_colors.dart';
 import 'diagnosis_result_screen.dart';
+import 'widgets/shared_widgets.dart';
 
 class ScanScreen extends StatefulWidget {
   const ScanScreen({super.key});
@@ -14,170 +16,367 @@ class ScanScreen extends StatefulWidget {
 }
 
 class _ScanScreenState extends State<ScanScreen> {
-  File? selectedImage;
-  final ImagePicker picker = ImagePicker();
-  bool isLoading = false;
+  final ImagePicker _picker = ImagePicker();
 
-  Future<void> pickImage(ImageSource source) async {
-    final XFile? image = await picker.pickImage(
-      source: source,
-      imageQuality: 70,
-      maxWidth: 1280,
-      maxHeight: 1280,
-    );
+  File? _selectedImage;
+  String? _selectedCropType;
 
-    if (image == null) return;
+  bool _isLoading = false;
+
+  static const Map<String, String> _cropOptions = {
+    'Tomato': 'tomato',
+    'Potato': 'potato',
+    'Bell Pepper': 'bell_pepper',
+  };
+
+  Future<void> _pickImage(ImageSource source) async {
+    if (_isLoading) {
+      return;
+    }
+
+    try {
+      final XFile? image = await _picker.pickImage(
+        source: source,
+        imageQuality: 70,
+        maxWidth: 1280,
+        maxHeight: 1280,
+      );
+
+      if (image == null || !mounted) {
+        return;
+      }
+
+      setState(() {
+        _selectedImage = File(image.path);
+        _selectedCropType = null;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+
+      _showError('Unable to select the image. Please try again.');
+    }
+  }
+
+  void _removeSelectedImage() {
+    if (_isLoading) {
+      return;
+    }
 
     setState(() {
-      selectedImage = File(image.path);
+      _selectedImage = null;
+      _selectedCropType = null;
     });
   }
 
-  void removeSelectedImage() {
+  Future<void> _diagnosePlant() async {
+    if (_selectedImage == null) {
+      _showError('Please select or capture a plant image first.');
+      return;
+    }
+
+    if (_selectedCropType == null) {
+      _showError('Please select the crop type before diagnosis.');
+      return;
+    }
+
+    if (_isLoading) {
+      return;
+    }
+
     setState(() {
-      selectedImage = null;
+      _isLoading = true;
     });
+
+    try {
+      final Map<String, dynamic> result = await ApiService.diagnosePlantImage(
+        imagePath: _selectedImage!.path,
+        cropType: _selectedCropType!,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => DiagnosisResultScreen(result: result),
+        ),
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _selectedImage = null;
+        _selectedCropType = null;
+      });
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+
+      _showError(error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
-  Future<void> diagnosePlant() async {
-  if (selectedImage == null) {
-    showError('Please select or capture a plant image first.');
-    return;
+  void _showError(String message) {
+    showAppSnackBar(context, message, isError: true);
   }
 
-  setState(() {
-    isLoading = true;
-  });
+  void _showImageOptions() {
+    if (_isLoading) {
+      return;
+    }
 
-  try {
-    final result = await ApiService.diagnosePlantImage(
-      imagePath: selectedImage!.path,
-      cropType: 'tomato',
+    showAppOptionsSheet(
+      context: context,
+      title: 'Select Leaf Image',
+      subtitle:
+          'Take a clear photo or choose an existing image from your gallery.',
+      options: [
+        AppSheetOption(
+          icon: Icons.camera_alt,
+          title: 'Take Photo',
+          subtitle: 'Open the camera',
+          onTap: () {
+            _pickImage(ImageSource.camera);
+          },
+        ),
+        AppSheetOption(
+          icon: Icons.photo_library,
+          title: 'Choose from Gallery',
+          subtitle: 'Select an existing image',
+          onTap: () {
+            _pickImage(ImageSource.gallery);
+          },
+        ),
+      ],
     );
+  }
 
-    if (!mounted) return;
+  void _goBack() {
+    if (_isLoading) {
+      return;
+    }
 
-    print('DIAGNOSIS SUCCESS RESULT: $result');
+    Navigator.pop(context);
+  }
 
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => DiagnosisResultScreen(
-          result: result,
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_isLoading,
+      child: AppScreen(
+        resizeToAvoidBottomInset: true,
+        appBar: AppPageAppBar(title: 'Scan Plant', onBack: _goBack),
+        body: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 30),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildUploadCard(),
+
+                const SizedBox(height: 18),
+
+                _buildImagePreview(),
+
+                if (_selectedImage != null) ...[
+                  const SizedBox(height: 18),
+
+                  _buildCropCard(),
+
+                  const SizedBox(height: 18),
+
+                  _buildDiagnoseButton(),
+                ],
+
+                const SizedBox(height: 20),
+              ],
+            ),
+          ),
         ),
       ),
     );
-
-    if (!mounted) return;
-
-    // This clears the selected image when user comes back
-    setState(() {
-      selectedImage = null;
-    });
-  } catch (e) {
-    if (!mounted) return;
-
-    showError(
-      e.toString().replaceFirst('Exception: ', ''),
-    );
-  } finally {
-    if (mounted) {
-      setState(() {
-        isLoading = false;
-      });
-    }
   }
-}
-  void showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Colors.red,
+
+  Widget _buildUploadCard() {
+    return AppElevatedGlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const AppStepHeader(
+            step: 1,
+            title: 'Upload a leaf image',
+            subtitle: 'Take or choose a clear photo of one plant leaf.',
+          ),
+
+          const SizedBox(height: 20),
+
+          Row(
+            children: [
+              Expanded(
+                child: AppPrimaryButton(
+                  label: 'CAMERA',
+                  icon: Icons.camera_alt,
+                  height: 50,
+                  onPressed: _isLoading
+                      ? null
+                      : () {
+                          _pickImage(ImageSource.camera);
+                        },
+                ),
+              ),
+
+              const SizedBox(width: 12),
+
+              Expanded(
+                child: AppOutlinedButton(
+                  label: 'GALLERY',
+                  icon: Icons.photo_library,
+                  height: 50,
+                  onPressed: _isLoading
+                      ? null
+                      : () {
+                          _pickImage(ImageSource.gallery);
+                        },
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
-  void showImageOptions() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: AppColors.cardBg,
-      builder: (context) {
-        return SafeArea(
-          child: Wrap(
-            children: [
-              ListTile(
-                leading: const Icon(
-                  Icons.camera_alt,
-                  color: AppColors.green,
-                ),
-                title: const Text(
-                  'Take Photo',
-                  style: TextStyle(color: Colors.white),
-                ),
-                subtitle: const Text(
-                  'Open camera',
-                  style: TextStyle(color: AppColors.labelColor),
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  pickImage(ImageSource.camera);
-                },
-              ),
-              ListTile(
-                leading: const Icon(
-                  Icons.photo_library,
-                  color: AppColors.green,
-                ),
-                title: const Text(
-                  'Choose from Gallery',
-                  style: TextStyle(color: Colors.white),
-                ),
-                subtitle: const Text(
-                  'Pick existing photo',
-                  style: TextStyle(color: AppColors.labelColor),
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  pickImage(ImageSource.gallery);
-                },
-              ),
-            ],
-          ),
-        );
-      },
+  Widget _buildImagePreview() {
+    return AppGlassCard(
+      width: double.infinity,
+      height: 300,
+      padding: EdgeInsets.zero,
+      borderRadius: 20,
+      onTap: _isLoading ? null : _showImageOptions,
+      child: _selectedImage == null
+          ? _buildEmptyImagePreview()
+          : _buildSelectedImagePreview(),
     );
   }
 
-  Widget buildSelectedImagePreview() {
+  Widget _buildEmptyImagePreview() {
+    return const Center(
+      child: Padding(
+        padding: EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIconBox(
+              icon: Icons.image_outlined,
+              size: 76,
+              iconSize: 40,
+              borderRadius: 22,
+              glow: true,
+            ),
+
+            SizedBox(height: 18),
+
+            Text(
+              'No photo selected',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+
+            SizedBox(height: 7),
+
+            Text(
+              'Tap here to choose a clear plant leaf photo.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppColors.labelColor,
+                fontSize: 13,
+                height: 1.4,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSelectedImagePreview() {
     return Stack(
+      fit: StackFit.expand,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: Image.file(
-            selectedImage!,
-            width: double.infinity,
-            height: double.infinity,
-            fit: BoxFit.cover,
+        Image.file(
+          _selectedImage!,
+          fit: BoxFit.cover,
+          errorBuilder:
+              (BuildContext context, Object error, StackTrace? stackTrace) {
+                return const Center(
+                  child: AppEmptyView(
+                    title: 'Image unavailable',
+                    message: 'The selected image could not be displayed.',
+                    icon: Icons.broken_image_outlined,
+                    compact: true,
+                  ),
+                );
+              },
+        ),
+
+        Positioned(
+          top: 12,
+          right: 12,
+          child: Material(
+            color: Colors.black.withValues(alpha: 0.72),
+            shape: const CircleBorder(),
+            child: IconButton(
+              tooltip: 'Remove image',
+              onPressed: _isLoading ? null : _removeSelectedImage,
+              icon: const Icon(Icons.close, color: Colors.white, size: 22),
+            ),
           ),
         ),
 
         Positioned(
-          top: 10,
-          right: 10,
-          child: GestureDetector(
-            onTap: isLoading ? null : removeSelectedImage,
-            child: Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.70),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.close,
-                color: Colors.white,
-                size: 22,
-              ),
+          left: 12,
+          bottom: 12,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.edit_outlined, color: Colors.white, size: 16),
+
+                SizedBox(width: 6),
+
+                Text(
+                  'Tap image to change',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -185,222 +384,62 @@ class _ScanScreenState extends State<ScanScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bgDark,
-      appBar: AppBar(
-        backgroundColor: AppColors.bgDark,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new,
-            color: Colors.white,
+  Widget _buildCropCard() {
+    return AppGlassCard(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const AppStepHeader(
+            step: 2,
+            title: 'What plant leaf is this?',
+            subtitle:
+                'Choose the correct crop so PlantGuard can return the matching diagnosis and treatment.',
           ),
-          onPressed: isLoading
-              ? null
-              : () {
-                  Navigator.pop(context);
-                },
-        ),
-        title: const Text(
-          'Scan Plant',
-          style: TextStyle(
-            color: AppColors.green,
-            fontWeight: FontWeight.bold,
+
+          const SizedBox(height: 18),
+
+          AppDropdownField<String>(
+            key: ValueKey<String?>(_selectedCropType),
+            initialValue: _selectedCropType,
+            hintText: 'Select crop type',
+            prefixIcon: Icons.grass,
+            enabled: !_isLoading,
+            items: _cropOptions.entries.map((MapEntry<String, String> entry) {
+              return DropdownMenuItem<String>(
+                value: entry.value,
+                child: Text(entry.key),
+              );
+            }).toList(),
+            onChanged: (String? value) {
+              setState(() {
+                _selectedCropType = value;
+              });
+            },
           ),
-        ),
+        ],
       ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.cardBg,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.borderColor),
-                ),
-                child: Column(
-                  children: [
-                    const Icon(
-                      Icons.eco,
-                      color: AppColors.green,
-                      size: 46,
-                    ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      'Select Leaf Photo',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Take or choose a clear photo of the plant leaf.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: AppColors.labelColor,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: isLoading
-                                ? null
-                                : () => pickImage(ImageSource.camera),
-                            icon: const Icon(
-                              Icons.camera_alt,
-                              color: Colors.black,
-                            ),
-                            label: const Text(
-                              'Camera',
-                              style: TextStyle(
-                                color: Colors.black,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.green,
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 14,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: isLoading
-                                ? null
-                                : () => pickImage(ImageSource.gallery),
-                            icon: const Icon(
-                              Icons.photo_library,
-                              color: Colors.white,
-                            ),
-                            label: const Text(
-                              'Gallery',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              side: const BorderSide(
-                                color: AppColors.green,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 14,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+    );
+  }
 
-              const SizedBox(height: 18),
+  Widget _buildDiagnoseButton() {
+    final bool canDiagnose =
+        _selectedImage != null && _selectedCropType != null && !_isLoading;
 
-              Expanded(
-                child: GestureDetector(
-                  onTap: isLoading ? null : showImageOptions,
-                  child: Container(
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: AppColors.cardBg,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.borderColor),
-                    ),
-                    child: selectedImage == null
-                        ? const Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.image_outlined,
-                                color: AppColors.labelColor,
-                                size: 64,
-                              ),
-                              SizedBox(height: 12),
-                              Text(
-                                'No photo selected',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              SizedBox(height: 6),
-                              Text(
-                                'Tap here to choose photo',
-                                style: TextStyle(
-                                  color: AppColors.labelColor,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          )
-                        : buildSelectedImagePreview(),
-                  ),
-                ),
-              ),
+    String label = 'DIAGNOSE THIS LEAF';
 
-              const SizedBox(height: 18),
+    if (_selectedCropType == null) {
+      label = 'SELECT CROP TO CONTINUE';
+    }
 
-              if (selectedImage != null)
-                SizedBox(
-                  width: double.infinity,
-                  height: 56,
-                  child: ElevatedButton.icon(
-                    onPressed: isLoading ? null : diagnosePlant,
-                    icon: isLoading
-                        ? const SizedBox(
-                            width: 21,
-                            height: 21,
-                            child: CircularProgressIndicator(
-                              color: Colors.black,
-                              strokeWidth: 2.5,
-                            ),
-                          )
-                        : const Icon(
-                            Icons.eco,
-                            color: Colors.black,
-                          ),
-                    label: Text(
-                      isLoading ? 'DIAGNOSING...' : 'DIAGNOSE THIS LEAF',
-                      style: const TextStyle(
-                        color: Colors.black,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.green,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+    return AppPrimaryButton(
+      label: label,
+      loadingLabel: 'DIAGNOSING...',
+      icon: Icons.eco,
+      height: 56,
+      isLoading: _isLoading,
+      onPressed: canDiagnose ? _diagnosePlant : null,
     );
   }
 }
